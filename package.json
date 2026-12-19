@@ -1,27 +1,45 @@
 {
-    "name": "@itharbors/structures",
-    "version": "1.0.2",
-    "description": "",
-    "main": "./dist/index.js",
-    "module": "./bundle/index.mjs",
-    "scripts": {
-        "dev": "node ./scripts/dev.js",
-        "build": "node ./scripts/build.js",
-        "test": "npm run build && npx mocha ./dist/test",
-        "ci": "npm install && npm run build && npm run test"
-    },
-    "author": "VisualSJ",
-    "publishConfig": {
-        "access": "public"
-    },
-    "license": "ISC",
-    "devDependencies": {
-        "@swc/cli": "^0.1.57",
-        "@swc/core": "^1.3.15",
-        "@types/mocha": "^10.0.1",
-        "@types/node": "^20.6.0",
-        "esbuild": "^0.15.13",
-        "mocha": "^10.2.0",
-        "typescript": "^5.2.2"
-    }
+  "name": "@itharbors/structures",
+  "version": "1.0.2",
+  "description": "Zero-dependency TypeScript data structures and scheduling utilities (EventEmitter, Queue, ObjectRecycler, TaskScheduler, TaskManager, ActionQueue).",
+  "main": "./dist/index.js",
+  "module": "./build/index.mjs",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "dev": "node ./scripts/dev.js",
+    "build": "node ./scripts/build.js",
+    "test": "npm run build && npx mocha ./dist/test",
+    "ci": "npm install && npm run build && npm run test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itharbors/structures.git"
+  },
+  "homepage": "https://github.com/itharbors/structures#readme",
+  "bugs": {
+    "url": "https://github.com/itharbors/structures/issues"
+  },
+  "keywords": [
+    "data-structures",
+    "event-emitter",
+    "queue",
+    "object-pool",
+    "task-scheduler",
+    "undo-redo",
+    "typescript"
+  ],
+  "author": "VisualSJ",
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@swc/cli": "^0.1.57",
+    "@swc/core": "^1.3.15",
+    "@types/mocha": "^10.0.1",
+    "@types/node": "^20.6.0",
+    "esbuild": "^0.15.13",
+    "mocha": "^10.2.0",
+    "typescript": "^5.2.2"
+  }
 }
