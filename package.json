@@ -1,15 +1,62 @@
 {
   "name": "@itharbors/structures",
-  "version": "1.0.2",
-  "description": "Zero-dependency TypeScript data structures and scheduling utilities (EventEmitter, Queue, ObjectRecycler, TaskScheduler, TaskManager, ActionQueue).",
+  "version": "2.0.0",
+  "description": "Zero-dependency TypeScript application runtime and editor primitives (Queue, Deque, ObjectRecycler, EventEmitter, TaskManager, TaskScheduler, ActionQueue).",
   "main": "./dist/index.js",
   "module": "./build/index.mjs",
   "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./build/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./queue": {
+      "types": "./dist/lib/queue.d.ts",
+      "import": "./build/lib/queue.mjs",
+      "require": "./dist/lib/queue.js"
+    },
+    "./object-recycler": {
+      "types": "./dist/lib/object-recycler.d.ts",
+      "import": "./build/lib/object-recycler.mjs",
+      "require": "./dist/lib/object-recycler.js"
+    },
+    "./event": {
+      "types": "./dist/lib/event.d.ts",
+      "import": "./build/lib/event.mjs",
+      "require": "./dist/lib/event.js"
+    },
+    "./task-queue": {
+      "types": "./dist/lib/task-queue.d.ts",
+      "import": "./build/lib/task-queue.mjs",
+      "require": "./dist/lib/task-queue.js"
+    },
+    "./task-scheduler": {
+      "types": "./dist/lib/task-scheduler.d.ts",
+      "import": "./build/lib/task-scheduler.mjs",
+      "require": "./dist/lib/task-scheduler.js"
+    },
+    "./action-queue": {
+      "types": "./dist/lib/action-queue.d.ts",
+      "import": "./build/lib/action-queue.mjs",
+      "require": "./dist/lib/action-queue.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "build",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "node ./scripts/dev.js",
     "build": "node ./scripts/build.js",
-    "test": "npm run build && npx mocha --timeout 10000 ./dist/test",
-    "ci": "npm install && npm run build && npm run test"
+    "test": "npm run build && node ./scripts/test.js",
+    "coverage": "npm run build && npx tsc && node ./scripts/coverage.js",
+    "ci": "npm install && npm run coverage"
   },
   "repository": {
     "type": "git",
@@ -21,10 +68,14 @@
   },
   "keywords": [
     "data-structures",
-    "event-emitter",
+    "ring-buffer",
+    "deque",
     "queue",
     "object-pool",
+    "event-emitter",
+    "task-manager",
     "task-scheduler",
+    "action-queue",
     "undo-redo",
     "typescript"
   ],

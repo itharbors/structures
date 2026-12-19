@@ -6,7 +6,7 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md)
 
-零运行时依赖的 TypeScript 常用数据结构与任务调度基础库，适用于 Node.js 与浏览器环境。
+零运行时依赖的 TypeScript 应用运行时与编辑器基础原语库，同时支持 Node.js 与现代浏览器环境。
 
 ## 安装
 
@@ -14,84 +14,109 @@
 npm install @itharbors/structures
 ```
 
-## 模块一览
+同时支持主入口导入（`@itharbors/structures`）与按需 Tree-shaking 子路径导入（`@itharbors/structures/<subpath>`）。
 
-| 导出类 | 说明 |
-| :--- | :--- |
-| `EventEmitter` | 支持参数与返回值类型约束的强类型事件触发器 |
-| `ObjectQueue` / `ArrayQueue` | 先进先出（FIFO）队列（`enqueue`、`dequeue`、`size`、`isEmpty`、`clear`） |
-| `ObjectRecycler` | 对象回收池（减少高频对象创建与 GC 开销） |
-| `TaskScheduler` | 带依赖拓扑的任务调度器：前置任务完成后自动触发下游任务，回退时级联还原依赖状态 |
-| `TaskManager` / `Task` | 基于 Promise 与事件的并行异步任务队列 |
-| `ActionQueue` / `Action` / `ActionList` | 支持撤销（undo）/ 重做（redo）与复合动作合并的操作队列 |
+## 核心模块一览
+
+| 层级 | 模块子路径 | 核心导出 | 职责说明 |
+| :--- | :--- | :--- | :--- |
+| **L1** | `@itharbors/structures/queue` | `Queue`, `Deque` | 基于 2 的幂次环形缓冲（Ring Buffer）的 FIFO 队列与双端队列，均摊 `O(1)` 且支持 `[Symbol.iterator]` |
+| **L1** | `@itharbors/structures/object-recycler` | `ObjectRecycler` | 非侵入式 `O(1)` 幂等去重对象回收池，支持 `create` / `reset` / `dispose`、`maxSize` 容量上限与 `preallocate` 预热 |
+| **L2** | `@itharbors/structures/event` | `EventEmitter` | 快照安全的强类型事件与插件钩子总线，支持串行 `emit`、并行 `emitParallel` 与单次等待 `waitFor` |
+| **L3** | `@itharbors/structures/task-queue` | `TaskManager` | 支持优先级调度、动态 `concurrency`、执行期 `timeout`、`AbortSignal` 取消与零内存泄漏 `progress` 的并发任务流 |
+| **L3** | `@itharbors/structures/task-scheduler` | `TaskScheduler` | 强类型产出托管的 DAG 依赖拓扑调度器，支持 `up`（向上拉取）、`cascade`（向下广播）、`down`（逆拓扑级联回退）与三档异常恢复策略 |
+| **L3** | `@itharbors/structures/action-queue` | `ActionQueue`, `CompositeCommand` | `O(1)` 双栈 Undo/Redo 历史引擎，支持异常自动逆序回滚的 `transaction` 原子事务、手动嵌套批处理与 `merge` 微操作合并 |
 
 ## 快速上手
 
-### 1. 强类型事件 `EventEmitter`
+### 1. 强类型依赖拓扑调度器（`TaskScheduler`）
 
 ```ts
-import { EventEmitter } from '@itharbors/structures';
+import { TaskScheduler } from '@itharbors/structures/task-scheduler';
+
+interface Services {
+    db: { uri: string };
+    http: { port: number; dbUri: string };
+}
+
+const scheduler = new TaskScheduler<Services>();
+
+scheduler
+    .add('db', {
+        async execute() {
+            return { uri: 'postgres://localhost:5432' };
+        },
+        async revert(db) {
+            console.log('关闭数据库连接:', db.uri);
+        },
+    })
+    .add('http', {
+        depends: ['db'],
+        async execute({ deps }) {
+            return { port: 8080, dbUri: deps.db.uri };
+        },
+        async revert(server) {
+            console.log('停止 HTTP 服务端口:', server.port);
+        },
+    });
+
+// 自动向上并发补齐前置依赖 'db' 后启动 'http'（失败时自动事务回滚）
+const server = await scheduler.up('http', { onError: 'rollback' });
+
+// 按严格逆拓扑序（先子孙 'http'，后自身 'db'）级联回退并释放产出缓存
+await scheduler.down('db');
+```
+
+### 2. 支持原子事务回滚的撤销队列（`ActionQueue`）
+
+```ts
+import { ActionQueue } from '@itharbors/structures/action-queue';
+
+const doc = { items: [] as string[] };
+const history = new ActionQueue({ context: doc, maxHistory: 100 });
+
+await history.transaction(
+    async (tx) => {
+        await tx.execute({
+            execute: (ctx) => { ctx.items.push('图层 1'); },
+            undo: (ctx) => { ctx.items.pop(); },
+        });
+        await tx.execute({
+            execute: (ctx) => { ctx.items.push('图层 2'); },
+            undo: (ctx) => { ctx.items.pop(); },
+        });
+    },
+    { label: '批量插入图层' },
+);
+
+await history.undo(); // 按逆序一次性撤销 图层 2 -> 图层 1
+await history.redo(); // 按正序重做 图层 1 -> 图层 2
+```
+
+### 3. 强类型事件总线（`EventEmitter`）与环形队列（`Queue`）
+
+```ts
+import { EventEmitter, Queue } from '@itharbors/structures';
 
 const bus = new EventEmitter<{
-  'job:done': {
-    params: [jobId: string, durationMs: number];
-    result: void;
-  };
+    'job:done': (jobId: string, durationMs: number) => void;
 }>();
 
-bus.addListener('job:done', (jobId, durationMs) => {
-  console.log(`任务 ${jobId} 完成，耗时 ${durationMs}ms`);
+const unsubscribe = bus.on('job:done', (jobId, ms) => {
+    console.log(`任务 ${jobId} 完成，耗时 ${ms}ms`);
 });
 
-bus.emit('job:done', 'build-1', 420);
-```
+await bus.emit('job:done', 'build-1', 42);
+unsubscribe();
 
-### 2. 依赖感知的 `TaskScheduler`
-
-```ts
-import { TaskScheduler } from '@itharbors/structures';
-
-const scheduler = new TaskScheduler();
-
-scheduler.add('db', {
-  depends: [],
-  execute() {
-    console.log('数据库已连接');
-  },
-  revert() {
-    console.log('数据库已断开');
-  },
-});
-
-scheduler.add('http', {
-  depends: ['db'],
-  execute() {
-    console.log('HTTP 服务在数据库就绪后自动启动');
-  },
-  revert() {
-    console.log('HTTP 服务已停止');
-  },
-});
-
-// 执行 db 后会自动触发满足依赖的 http
-await scheduler.execute('db');
-
-// 回退 db 时会自动级联回退依赖它的 http
-await scheduler.revert('db');
-```
-
-### 3. 队列 `ObjectQueue`
-
-```ts
-import { ObjectQueue } from '@itharbors/structures';
-
-const queue = new ObjectQueue<string>();
-queue.enqueue('first');
-queue.enqueue('second');
-
+const queue = new Queue<string>(['first']).enqueue('second');
 console.log(queue.dequeue()); // 'first'
-console.log(queue.size());    // 1
+console.log(queue.size);      // 1
 ```
+
+## 设计文档（唯一设计源）
+
+仓库的架构规范、各模块公开契约、状态机流转语义、演进路线图与架构决策记录（ADR）统一维护在 [`docs/`](./docs/README.md) 目录中，并作为本仓库的**唯一设计源（Single Source of Truth, SSOT）**。任何公开 API 或架构变更均遵循先更新 `docs/` 再变更实现的原则。
 
 ## 本地开发
 
@@ -99,6 +124,7 @@ console.log(queue.size());    // 1
 npm install
 npm run build
 npm test
+npm run coverage
 ```
 
 ## 开源协议
