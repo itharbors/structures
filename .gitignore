@@ -34,6 +34,5 @@ coverage/
 .idea/
 *.swp
 
-# 忽略自动生成的文档和注释
-docs/
+# 忽略自动生成的 HTML 文件（注意：docs/ 为仓库唯一设计源，受版本控制）
 *.html
