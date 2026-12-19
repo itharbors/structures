@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Verify tag matches package.json version
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const tag = process.env.TAG;
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const expectedTag = `v${pkg.version}`;
+            if (tag !== expectedTag) {
+              console.error(`Tag "${tag}" does not match package.json version "${expectedTag}".`);
+              process.exit(1);
+            }
+            const preMatch = pkg.version.match(/^[0-9]+\.[0-9]+\.[0-9]+-([0-9A-Za-z-]+)/);
+            const isPrerelease = Boolean(preMatch);
+            const distTag = preMatch
+              ? (/^[0-9]+$/.test(preMatch[1]) ? "next" : preMatch[1])
+              : "latest";
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `tag=${tag}\nversion=${pkg.version}\nprerelease=${isPrerelease}\ndist_tag=${distTag}\n`
+            );
+          '
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run build, tests, and 100% coverage gate
+        run: npm run coverage
+
+      - name: Publish to npm
+        env:
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            printf '//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n' > "$RUNNER_TEMP/.npmrc"
+            npm publish --userconfig "$RUNNER_TEMP/.npmrc" --provenance --access public --tag "$DIST_TAG"
+          else
+            # Default: npm Trusted Publishing (OIDC) on Node.js 24 (npm >= 11.5.1)
+            npm publish --provenance --access public --tag "$DIST_TAG"
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          IS_PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            gh release create "$TAG" --title "$TAG" --generate-notes --prerelease
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
